@@ -1550,7 +1550,7 @@ class SnowCanvas(QWidget):
 
     def _apply_clickthrough_style(self):
         hwnd = int(self.winId())
-        if not hwnd:
+        if not hwnd or not user32.IsWindow(hwnd):
             return
         style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         base = style | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
@@ -3423,6 +3423,8 @@ class ControlPanel(QWidget):
 
     def _on_lang_changed(self, _idx: int):
         new_lang = self.lang_combo.currentData() or "ru"
+        self.overlay.cfg["lang"] = new_lang
+        save_overlay_config(self.overlay.cfg)
         self.apply_language(new_lang)
 
     def _toggle_tree_widget(self):
@@ -3574,8 +3576,13 @@ class WelcomeIntroWindow(QWidget):
         self.header_lbl.setText(self._t("intro_title"))
         self.dev_role_lbl.setText(self._t("developer"))
         self.dev_name_lbl.setText(AUTHOR_DISPLAY)
-        socials_text = " · ".join(f"{name}: {url}" for name, url in SOCIAL_LINKS)
-        self.socials_lbl.setText(socials_text)
+        socials_html = " · ".join(
+            f'<a href="{url}" style="color: #7cc4ff; text-decoration: none;">{name}</a>'
+            for name, url in SOCIAL_LINKS
+        )
+        self.socials_lbl.setText(socials_html)
+        self.socials_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.socials_lbl.setOpenExternalLinks(True)
         self.about_lbl.setText(f"{self._t('about_label')}: {self._t('about_text')}")
         self.note_lbl.setText(self._t("widget_note"))
         self.start_btn.setText(self._t("start_btn"))
@@ -3732,6 +3739,8 @@ def main():
     panel = ControlPanel(screen_rect, lang="ru")
 
     def start_widget(chosen_lang: str):
+        panel.overlay.cfg["lang"] = chosen_lang
+        save_overlay_config(panel.overlay.cfg)
         panel.lang_combo.blockSignals(True)
         panel.lang_combo.setCurrentIndex(0 if chosen_lang == "ru" else 1)
         panel.lang_combo.blockSignals(False)
@@ -3740,7 +3749,10 @@ def main():
         panel.show()
         panel.overlay.trigger_start_winter_boom()
 
-    intro = WelcomeIntroWindow(on_start_with_lang=start_widget, initial_lang="ru")
+    initial_lang = panel.overlay.cfg.get("lang", "ru")
+    if initial_lang not in I18N:
+        initial_lang = "ru"
+    intro = WelcomeIntroWindow(on_start_with_lang=start_widget, initial_lang=initial_lang)
     intro.show()
     sys.exit(app.exec())
 
